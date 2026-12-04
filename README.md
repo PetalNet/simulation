@@ -34,6 +34,26 @@ Windows and WSL share `127.0.0.1` through `.wslconfig`'s `networkingMode=mirrore
 3. `.\mrrsim.cmd images build all` (downloads base images and clones ArduPilot and Project AirSim).
 4. `.\mrrsim.cmd up` runs `scripts/takeoff_land.py`. Use `up --dry-run` first to read the commands.
 
+## Walk an EnvGen environment
+
+On Windows 10/11 x64 with a DX12 GPU, run `.\mrrsim.cmd preview` to walk the selected
+environment. This is a standalone player: it does not change `up`, start WSL, or fly a vehicle.
+
+```bat
+mrrsim.cmd env list
+mrrsim.cmd env use field
+mrrsim.cmd preview
+```
+
+`preview field` opens it once without changing the selection. The first download needs GitHub CLI
+on PATH, `gh auth login`, and read access to the private `PetalNet/envgen-team-preview` release
+`field-preview-v1`. If the release is not published or your account lacks access, the download
+will fail. The launcher checks the pinned SHA-256 before opening the player, including on offline
+repeat launches. Downloads and the selection stay under `%LOCALAPPDATA%\MRRSimulator\previews`,
+not in the checkout. The player unpacks under `%LOCALAPPDATA%\EnvGen Field Preview`.
+
+WASD moves, the mouse looks around, F1 through F4 switch quality, and Alt+F4 exits.
+
 ## Building the installer
 
 Run from the repository root:

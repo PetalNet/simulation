@@ -17,7 +17,7 @@ from . import __version__
 from .core import config, paths
 from .core.log import setup
 from .designs import vehicle_design
-from .runtime import bundle, doctor, session, wsl
+from .runtime import bundle, doctor, environments, session, wsl
 from .runtime.podman import Podman, PodmanError
 from .scene import camerastream, poseargs, scenecheck, scenegen
 from .userscripts import pipinstall, projects, scripts
@@ -499,6 +499,25 @@ def cmd_status(cfg: config.Config, args: argparse.Namespace) -> int:
 # === COMMANDS: INFORMATION ====================================================
 
 
+def cmd_environment(cfg: config.Config, args: argparse.Namespace) -> int:
+    try:
+        if args.command == "preview":
+            environments.launch(args.name or environments.selected())
+        elif args.action == "use":
+            environments.select(args.name)
+            print(f"Selected {args.name}. Open it with mrrsim preview.")
+        else:
+            selected = environments.selected()
+            for name in environments.PREVIEWS:
+                mark = "*" if name == selected else " "
+                print(f"{mark} {name:16} standalone walkthrough")
+            print("* selected for mrrsim preview; flight sessions are unchanged")
+    except OSError as exc:
+        print(f"error: preview unavailable: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_doctor(cfg: config.Config, args: argparse.Namespace) -> int:
     """`mrrsim doctor`: check this machine and the project files, print the
     report, and return 1 if any check failed."""
@@ -961,6 +980,16 @@ def build_parser() -> argparse.ArgumentParser:
         "-v", "--verbose", action="store_true", help="show debug output"
     )
     sub = parser.add_subparsers(dest="command", required=True)
+
+    env = sub.add_parser("env", help="choose a standalone walkthrough environment")
+    env.set_defaults(func=cmd_environment)
+    actions = env.add_subparsers(dest="action", required=True)
+    actions.add_parser("list", help="show preview environments and the current selection")
+    use = actions.add_parser("use", help="select the default walkthrough for this user")
+    use.add_argument("name", choices=environments.PREVIEWS)
+    preview = sub.add_parser("preview", help="open an environment walkthrough (no flight stack)")
+    preview.add_argument("name", nargs="?", choices=environments.PREVIEWS)
+    preview.set_defaults(func=cmd_environment)
 
     doctor_cmd = sub.add_parser(
         "doctor", help="check this machine and the project files"
