@@ -20,7 +20,12 @@ class Preview:
 
 
 REPO = "github.com/PetalNet/envgen-team-preview"
-PREVIEWS: dict[str, Preview | None] = {"field": None}
+PREVIEWS = {
+    "field": Preview(
+        "field-preview-v1", "EnvGen-Team-Field-Preview.exe", 386365797,
+        "36b7afdc5fe1fce868674ff7eae78a6b2ec0eace0edc3779ca4a66c3061a1708",
+    ),
+}
 
 
 def directory() -> Path:
@@ -98,11 +103,8 @@ def executable(preview: Preview) -> Path:
 
 
 def launch(name: str) -> None:
-    preview = PREVIEWS[name]
-    if preview is None:
-        raise ValueError("the team field preview is not yet available")
     if sys.platform != "win32":
         raise ValueError("environment previews need Windows 10/11 x64 and a DX12 GPU")
-    path = executable(preview)
+    path = executable(PREVIEWS[name])
     print(f"Opening {name} walkthrough. WASD to move, F1-F4 for quality, Alt+F4 to exit.", flush=True)
     subprocess.Popen([str(path)], cwd=path.parent)
