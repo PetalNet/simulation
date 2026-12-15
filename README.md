@@ -54,6 +54,21 @@ not in the checkout. The player unpacks under `%LOCALAPPDATA%\EnvGen Field Previ
 
 WASD moves, the mouse looks around, F1 through F4 switch quality, and Alt+F4 exits.
 
+## Fly a packaged EnvGen map
+
+Use a Win64 flight package with Project AirSim. The standalone walkthrough cannot serve a flight session.
+
+1. Verify the ZIP against the package's published SHA-256 and extract it to a new folder. Keep the
+   complete `Windows` tree together, including the project's `Content/Paks` directory.
+2. Start with a private copy of `config/mrrsim.toml` and the stock scene and robot files. Point
+   `[unreal].exe` at `Windows/EnvGenHost/Binaries/Win64/EnvGenHost.exe` in the extracted package.
+   Relative paths resolve from the config file, so update `[scene].config_dir` if you move the config.
+3. Use the package's georeference or accompanying site profile to set the private scene's
+   `home-geo-point` and spawn, and make `[sitl].home` agree. Keep the stock vehicle, sensors,
+   and timing settings. Do not commit site coordinates or spawn settings to this repository.
+4. Run `mrrsim.cmd --config PATH doctor`, then `mrrsim.cmd --config PATH up --dry-run` to check
+   the executable and scene paths. Run `mrrsim.cmd --config PATH up` to start the session.
+
 ## Building the installer
 
 Run from the repository root:
