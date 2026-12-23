@@ -65,6 +65,8 @@ Good to know:
 
 - **Where they are looked for:** `%LOCALAPPDATA%\MRRSimulator\environments` (or `MRRSIM_ENVIRONMENTS`), plus every
   folder given to `env add`. Nothing is downloaded, and none is bundled with the installer.
+  A folder that keeps its package in a `flight` sub-folder counts too, so an envgen library can be the
+  environments folder as it is: `set MRRSIM_ENVIRONMENTS=D:\envgen\library`.
 - **Engine version:** envgen environments are built on Unreal 5.8 with the Project AirSim commit named in their
   `flight.json`; the simulator's own world stays on its Unreal 5.2 build. The Python client must match the build
   it talks to, so an environment gets its own script image, tagged with that commit.

@@ -80,6 +80,26 @@ def _numbers(value: object, keys: tuple[str, ...]) -> tuple[float, ...] | None:
         return None
 
 
+def _locate(path: Path) -> Path | None:
+    """The environment folder at `path`: the folder itself, or its `flight` sub-folder (an envgen library entry
+    keeps its flight package there, beside the map it was made from)."""
+    for root in (path, path / "flight"):
+        if (root / FLIGHT_FILE).is_file():
+            return root
+    return None
+
+
+def _name(root: Path) -> str:
+    """An environment's name: the one its file gives, else its folder's (its parent's for a `flight` sub-folder)."""
+    try:
+        name = json.loads((root / FLIGHT_FILE).read_text(encoding="utf-8")).get("name")
+    except (OSError, ValueError, AttributeError):
+        name = None
+    if isinstance(name, str) and name.strip() and not set(name) & set('\\/:*?"<>| '):
+        return name.strip()
+    return root.parent.name if root.name == "flight" else root.name
+
+
 def read(root: Path) -> Environment:
     """The environment in `root`. Raises EnvironmentError_ when the folder is not one or its file cannot be read;
     what is wrong but readable (a missing build, no home point) is listed in `problems`."""
@@ -108,7 +128,7 @@ def read(root: Path) -> Environment:
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         raise EnvironmentError_(f"{path}: \"args\" must be a list of strings")
     return Environment(
-        name=root.name, folder=root, exe=exe, title=str(doc.get("title") or ""), args=tuple(args), home=home,
+        name=_name(root), folder=root, exe=exe, title=str(doc.get("title") or ""), args=tuple(args), home=home,
         spawn=_numbers(doc.get("spawn"), ("north_m", "east_m", "down_m")), engine=str(doc.get("engine") or ""),
         projectairsim_ref=str(doc.get("projectairsim_ref") or ""), problems=tuple(problems),
     )
@@ -121,12 +141,13 @@ def _roots() -> dict[str, Path]:
     base = folder()
     if base.is_dir():
         for child in sorted(base.iterdir()):
-            if (child / FLIGHT_FILE).is_file():
-                roots[child.name] = child
+            root = _locate(child)
+            if root:
+                roots[_name(root)] = root
     for text in _read_state().get("added", []):
-        path = Path(text)
-        if (path / FLIGHT_FILE).is_file():
-            roots[path.name] = path
+        root = _locate(Path(text))
+        if root:
+            roots[_name(root)] = root
     roots.pop(DEFAULT, None)
     return roots
 
@@ -137,7 +158,7 @@ def available() -> list[Environment]:
         try:
             found.append(read(root))
         except EnvironmentError_ as exc:
-            found.append(Environment(root.name, root, root / "missing", problems=(str(exc),)))
+            found.append(Environment(_name(root), root, root / "missing", problems=(str(exc),)))
     return found
 
 
@@ -154,11 +175,14 @@ def get(name: str) -> Environment:
 
 def add(path: Path) -> Environment:
     """Remember an environment that lives somewhere else (a library on another drive)."""
-    environment = read(path.resolve())
+    root = _locate(path.resolve())
+    if root is None:
+        raise EnvironmentError_(f"{path} is not an environment: it has no {FLIGHT_FILE} (nor a flight folder with one)")
+    environment = read(root)
     if environment.name == DEFAULT:
         raise EnvironmentError_(f"a folder named {DEFAULT!r} would hide the simulator's own world; rename it")
     state = _read_state()
-    added = [text for text in state.get("added", []) if Path(text).name != environment.name]
+    added = [text for text in state.get("added", []) if (_locate(Path(text)) or Path(text)) != environment.folder]
     state["added"] = [*added, str(environment.folder)]
     _write_state(state)
     return environment

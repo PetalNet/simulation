@@ -19,8 +19,8 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
-def make(root: Path, name: str = "meadow", **changes) -> Path:
-    folder = root / name
+def make(root: Path, folder_name: str = "meadow", **changes) -> Path:
+    folder = root / folder_name
     (folder / "Windows").mkdir(parents=True)
     (folder / "Windows" / "Game.exe").write_bytes(b"")
     doc = {
@@ -121,3 +121,17 @@ def test_a_chosen_environment_that_has_gone_falls_back_with_a_note(home, capsys)
     before = cfg.unreal.exe
     cli._apply_environment(cfg, run_args(), None)
     assert cfg.unreal.exe == before and "not usable" in capsys.readouterr().out
+
+
+def test_a_library_entry_with_its_package_in_a_flight_folder_is_found_under_the_entrys_name(home):
+    entry = home / "data" / "environments" / "hillside"
+    make(entry, "flight")
+    (env,) = environments.available()
+    assert env.name == "hillside" and env.folder == entry / "flight"
+    assert environments.add(entry).name == "hillside"
+
+
+def test_the_name_in_the_file_wins_over_the_folders(home):
+    make(home / "data" / "environments", "some-folder", name="riverbank")
+    assert [env.name for env in environments.available()] == ["riverbank"]
+    assert environments.get("riverbank").exe.name == "Game.exe"
