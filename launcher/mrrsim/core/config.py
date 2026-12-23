@@ -123,7 +123,8 @@ class UnrealCfg:
         ]
         if not self.vsync:
             out.append("-NoVSync")
-        return out + list(self.args)
+        # Unreal reads a map to open only as the first argument, so anything that is not a switch goes first.
+        return [a for a in self.args if not a.startswith("-")] + out + [a for a in self.args if a.startswith("-")]
 
 
 @dataclass

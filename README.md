@@ -34,6 +34,64 @@ Windows and WSL share `127.0.0.1` through `.wslconfig`'s `networkingMode=mirrore
 3. `.\mrrsim.cmd images build all` (downloads base images and clones ArduPilot and Project AirSim).
 4. `.\mrrsim.cmd up` runs `scripts/takeoff_land.py`. Use `up --dry-run` first to read the commands.
 
+## Flying somewhere else: environments
+
+The simulator ships with one world. An **environment** is another one: a folder with its own packaged Unreal build
+and a `flight.json` saying what to start, where on Earth it is, and where a vehicle can stand.
+[envgen](https://github.com/PetalNet/envgen) makes them: it rebuilds a real place from public data (terrain,
+buildings, trees, roads) with weather, seasons and time of day that change while you fly, and
+`envgen flight NAME` packages it with Project AirSim for this launcher.
+
+```bat
+mrrsim.cmd env                          rem what there is; * marks the one runs use
+mrrsim.cmd env add D:\maps\meadow       rem an environment kept somewhere else
+mrrsim.cmd env use meadow               rem every run from now on flies there
+mrrsim.cmd images build script --env meadow   rem once per environment build (see below)
+mrrsim.cmd up                           rem the same scripts, the same vehicle, another place
+mrrsim.cmd run mission.py --env default rem one run back in the simulator's own world
+```
+
+What a run takes from the environment, and what still wins over it:
+
+| From the environment | Overridden by |
+|---|---|
+| the Unreal build to start (instead of `[unreal] exe`) | `--env default` |
+| the home point, for the scene and for ArduPilot | `--home` |
+| where vehicle 0 stands (open, level ground near the middle) | `--position`, `--vehicle-pose` |
+
+Vehicles, sensors, designs, cameras and scripts are unchanged: an environment only swaps the world.
+
+Good to know:
+
+- **Where they are looked for:** `%LOCALAPPDATA%\MRRSimulator\environments` (or `MRRSIM_ENVIRONMENTS`), plus every
+  folder given to `env add`. Nothing is downloaded, and none is bundled with the installer.
+- **Engine version:** envgen environments are built on Unreal 5.8 with the Project AirSim commit named in their
+  `flight.json`; the simulator's own world stays on its Unreal 5.2 build. The Python client must match the build
+  it talks to, so an environment gets its own script image, tagged with that commit.
+  `mrrsim images build script --env NAME` builds it once; the stock images stay as they are, and `mrrsim doctor`
+  reports the image as missing until then.
+- **Keep them out of this repository:** an environment holds real coordinates and tens of gigabytes of content.
+- **Graphics card:** these worlds use Nanite and Lumen and need a DirectX 12 card; 8 GB of video memory is a
+  sensible minimum.
+
+`flight.json`, for anyone packaging a world by hand:
+
+```json
+{
+  "flight_version": 1,
+  "title": "shown in mrrsim env",
+  "exe": "Windows/Project/Binaries/Win64/Project.exe",
+  "args": ["/Game/Maps/Site?game=/Script/ProjectAirSim.ProjectAirSimGameMode"],
+  "home": {"latitude": 0.0, "longitude": 0.0, "altitude": 0.0},
+  "spawn": {"north_m": 0.0, "east_m": 0.0, "down_m": -2.0},
+  "engine": "5.8",
+  "projectairsim_ref": "full commit of github.com/iamaisim/ProjectAirSim the build was compiled from"
+}
+```
+
+`exe` must stay inside the folder. `args` are passed to it; one that is not a switch (a map to open) goes first.
+`spawn` is in the simulator's NED frame, so a negative `down_m` is above the ground.
+
 ## Building the installer
 
 Run from the repository root:

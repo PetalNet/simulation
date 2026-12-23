@@ -17,7 +17,7 @@ from . import __version__
 from .core import config, hardware, paths
 from .core.log import setup
 from .designs import vehicle_design
-from .runtime import bundle, doctor, session, wsl
+from .runtime import bundle, doctor, environments, session, wsl
 from .runtime.podman import Podman, PodmanError
 from .scene import camerastream, poseargs, scenecheck, scenegen
 from .userscripts import pipinstall, projects, scripts
@@ -328,6 +328,58 @@ def _apply_home(
     return lat, lon, alt
 
 
+def _environment_image(cfg: config.Config, ref: str) -> str:
+    """The script image holding the Project AirSim client of commit `ref`: the configured scene image with the
+    commit in its tag, so images for different simulator builds live side by side."""
+    return f"{cfg.scene.image}-{ref[:12]}" if ref else cfg.scene.image
+
+
+def _apply_environment(
+    cfg: config.Config, args: argparse.Namespace, pose: poseargs.Pose | None
+) -> poseargs.Pose | None:
+    """--env NAME, else the environment chosen with `mrrsim env use`: start that environment's Unreal build
+    instead of [unreal] exe, at its home point, with the vehicle where the environment says it can stand.
+    --home, --position and --scene still win over what the environment gives."""
+    name = getattr(args, "env", None) or environments.selected()
+    if name == environments.DEFAULT:
+        return pose
+    try:
+        env = environments.get(name)
+    except environments.EnvironmentError_ as exc:
+        if getattr(args, "env", None):
+            raise config.ConfigError(str(exc)) from None
+        print(f"note: the selected environment is not usable ({exc}); using the simulator's own world")
+        return pose
+    if not env.exe.is_file():
+        raise config.ConfigError(f"environment {name!r}: " + "; ".join(env.problems))
+    for problem in env.problems:
+        print(f"note: environment {name!r}: {problem}")
+    cfg.unreal.exe = env.exe
+    cfg.unreal.args = [*env.args, *cfg.unreal.args]
+    print(f"environment {name}" + (f" ({env.title})" if env.title else "") + f": {env.exe}")
+    if env.projectairsim_ref:
+        image = _environment_image(cfg, env.projectairsim_ref)
+        if cfg.scripts.image == cfg.scene.image:
+            cfg.scripts.image = image
+        cfg.scene.image = image
+        print(
+            f"  it needs the script image {image} "
+            f"(build it once with: mrrsim images build script --env {name})"
+        )
+    if getattr(args, "scene", None):
+        return pose  # a scene of your own has its own home point and places its own vehicles
+    if env.home and not getattr(args, "home", None):
+        heading = (cfg.sitl.home.split(",") + ["0"] * 4)[3].strip() or "0"
+        args.home = ",".join([*(f"{v:.8f}" for v in env.home), heading])
+    if env.spawn and not (pose and (pose.position is not None or 0 in pose.vehicles)):
+        pose = poseargs.Pose(
+            position=env.spawn,
+            rotation=pose.rotation if pose else None,
+            vehicles=dict(pose.vehicles) if pose else {},
+        )
+    return pose
+
+
 def _sim_window_wanted(args: argparse.Namespace) -> bool:
     """Is Unreal shown in the launcher's own simulator window (ui/simulator/sim_window.py)? Not when the GUI shows it,
     nor without an Unreal started by this run, nor in a dry run, nor off Windows."""
@@ -514,6 +566,7 @@ def cmd_up(cfg: config.Config, args: argparse.Namespace) -> int:
     devices = _apply_devices(args)
     _apply_script_and_vehicles(cfg, args)
     pose = _apply_script_arguments(cfg, args)
+    pose = _apply_environment(cfg, args, pose)
     home = _apply_home(cfg, args)
     sim_window = _sim_window_wanted(args)
     fullscreen = _apply_window_options(cfg, args, sim_window)
@@ -574,6 +627,54 @@ def cmd_status(cfg: config.Config, args: argparse.Namespace) -> int:
 # === COMMANDS: INFORMATION ====================================================
 
 
+def cmd_env(cfg: config.Config, args: argparse.Namespace) -> int:
+    """`mrrsim env [list|use NAME|add FOLDER|info NAME]`: the worlds the simulator can fly in."""
+    action = args.action or "list"
+    if action != "list" and not args.name:
+        raise config.ConfigError(f"mrrsim env {action}: name the environment" + (" folder" if action == "add" else ""))
+    try:
+        if action == "use":
+            environments.select(args.name)
+            print(
+                "Runs use the simulator's own world."
+                if args.name == environments.DEFAULT
+                else f"Runs use the environment {args.name!r} (one run elsewhere: --env NAME)."
+            )
+            return 0
+        if action == "add":
+            env = environments.add(Path(args.name))
+            print(f"Added {env.name} ({env.folder}). Choose it with: mrrsim env use {env.name}")
+            return 0
+        if action == "info":
+            env = environments.get(args.name)
+            print(f"{env.name}" + (f": {env.title}" if env.title else ""))
+            print(f"  folder   {env.folder}")
+            print(f"  program  {env.exe}")
+            if env.home:
+                print(f"  home     {env.home[0]:.6f}, {env.home[1]:.6f}, {env.home[2]:.1f} m")
+            if env.spawn:
+                print(f"  spawn    {env.spawn[0]:g} m north, {env.spawn[1]:g} m east, {-env.spawn[2]:g} m up")
+            if env.engine:
+                print(f"  Unreal   {env.engine}")
+            if env.projectairsim_ref:
+                print(f"  image    {_environment_image(cfg, env.projectairsim_ref)}")
+            for problem in env.problems:
+                print(f"  problem  {problem}")
+            return 1 if env.problems else 0
+    except environments.EnvironmentError_ as exc:
+        raise config.ConfigError(str(exc)) from None
+    chosen = environments.selected()
+    found = environments.available()
+    print(f"{'*' if chosen == environments.DEFAULT else ' '} {environments.DEFAULT:20} the simulator's own world")
+    for env in found:
+        note = "; ".join(env.problems) if env.problems else (env.title or str(env.folder))
+        print(f"{'*' if chosen == env.name else ' '} {env.name:20} {note}")
+    if chosen != environments.DEFAULT and chosen not in {env.name for env in found}:
+        print(f"note: the selected environment {chosen!r} was not found; runs use the simulator's own world")
+    print(f"\n* used by runs. Environments are looked for in {environments.folder()}")
+    return 0
+
+
 def cmd_doctor(cfg: config.Config, args: argparse.Namespace) -> int:
     """`mrrsim doctor`: check this machine and the project files, print the
     report, and return 1 if any check failed."""
@@ -587,6 +688,7 @@ def cmd_doctor(cfg: config.Config, args: argparse.Namespace) -> int:
         _override_script(cfg, args.script, args.project)
     if devices:
         cfg.sitl.vehicles = len(devices)
+    _apply_environment(cfg, args, None)  # check the build and the images the chosen environment needs
     checks = doctor.run_checks(cfg, script=not devices, devices=devices)
     print(doctor.format_report(checks))
     return 1 if any(c.status == doctor.FAIL for c in checks) else 0
@@ -854,6 +956,18 @@ def cmd_images(cfg: config.Config, args: argparse.Namespace) -> int:
     podman = Podman(cfg.wsl.distro, init=cfg.wsl.use_init, dry_run=args.dry_run)
     sitl_ref = args.ardupilot_ref or cfg.sitl.ardupilot_ref
     sitl_tag = cfg.sitl.image or f"localhost/mrrsim-sitl:{sitl_ref.lower()}"
+    if getattr(args, "env", None):
+        # The images an environment's build needs: the client of the commit it was compiled from, tagged with it.
+        try:
+            env = environments.get(args.env)
+        except environments.EnvironmentError_ as exc:
+            raise config.ConfigError(str(exc)) from None
+        if env.projectairsim_ref:
+            image = _environment_image(cfg, env.projectairsim_ref)
+            if cfg.scripts.image == cfg.scene.image:
+                cfg.scripts.image = image
+            cfg.scene.image = image
+            args.projectairsim_ref = args.projectairsim_ref or env.projectairsim_ref
 
     if args.action == "test":
         return _test_images(cfg, podman, sitl_tag)
@@ -1021,6 +1135,12 @@ def _add_up_options(up: argparse.ArgumentParser, *, is_up: bool) -> None:
         "--home=-33.86,151.21). Not together with --scene",
     )
     up.add_argument(
+        "--env",
+        metavar="NAME",
+        help="fly in this environment for this run (see `mrrsim env`); "
+        f"'{environments.DEFAULT}' is the simulator's own world",
+    )
+    up.add_argument(
         "--stop-file", help=argparse.SUPPRESS
     )  # touched by the window to request a stop
     up.add_argument(
@@ -1054,8 +1174,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    env = sub.add_parser("env", help="list or choose the world to fly in")
+    env.add_argument("action", nargs="?", choices=["list", "use", "add", "info"])
+    env.add_argument("name", nargs="?", help="an environment's name (use, info) or its folder (add)")
+    env.set_defaults(func=cmd_env)
+
     doctor_cmd = sub.add_parser(
         "doctor", help="check this machine and the project files"
+    )
+    doctor_cmd.add_argument(
+        "--env", metavar="NAME", help="check this environment instead of the chosen one (see `mrrsim env`)"
     )
     doctor_cmd.add_argument(
         "--script",
@@ -1173,6 +1301,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--projectairsim-ref",
         help="Project AirSim git ref for the airsim image (default: the commit "
         "pinned in containers/script/Containerfile)",
+    )
+    images.add_argument(
+        "--env",
+        metavar="NAME",
+        help="build (or list) the script images an environment needs: the Project "
+        "AirSim client its build was compiled from, in an image tagged with that commit",
     )
     images.add_argument("--no-cache", action="store_true")
     images.add_argument(
