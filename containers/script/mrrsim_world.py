@@ -6,6 +6,7 @@
     world.set(time=18.5, cloud=0.7)        # early evening under broken cloud
     world.set(rain=0.8, wind=9, winddir=270)
     world.set(day=20, snow=0.6, snowfall=0.5)
+    world.picture("first-snow")            # saves the simulator's view as first-snow.png (see picture())
 
 Only a world that takes live conditions has this: an envgen environment (see "Flying somewhere else" in the README).
 `World.available()` says whether this run has one; in the simulator's own world `World()` raises WorldError, so a
@@ -65,6 +66,16 @@ class World:
             raise WorldError("every condition is a number, for example rain=0.8") from None
         if not words:
             return
+        self._send(words)
+
+    def picture(self, name: str) -> None:
+        """Save what the simulator's window shows as NAME.png, in the environment's own folder on the computer
+        that runs it (Windows/<project>/Saved/Screenshots/EnvGen). Letters, digits, - and _ only."""
+        if not name or not all(letter.isalnum() or letter in "-_" for letter in name):
+            raise WorldError("a picture's name is letters, digits, - and _")
+        self._send(f"shot={name}")
+
+    def _send(self, words: str) -> None:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as link:
             link.settimeout(self.timeout)
             try:

@@ -54,6 +54,11 @@ def main() -> int:
                 except WorldError as exc:
                     print(f"could not set {name}: {exc}", flush=True)
             time.sleep(HOLD_S)
+            if world is not None:
+                try:  # a picture of each, beside the environment: .../Saved/Screenshots/EnvGen/tour-N.png
+                    world.picture(f"tour-{STAGES.index((name, conditions)) + 1}")
+                except WorldError:
+                    pass
         print("landing", flush=True)
         vehicle.mode = VehicleMode("LAND")
         wait_for(lambda: not vehicle.armed, "disarm after landing", 120)

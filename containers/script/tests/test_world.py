@@ -56,6 +56,14 @@ class WorldTest(unittest.TestCase):
         with self.assertRaisesRegex(mrrsim_world.WorldError, "unknown: rain"):
             mrrsim_world.World(port, "127.0.0.1").set(rain=2)
 
+    def test_a_picture_is_asked_for_by_name_and_odd_names_are_refused(self):
+        port, heard, thread = self.serve(b"ok")
+        mrrsim_world.World(port, "127.0.0.1").picture("first-snow_2")
+        thread.join(2)
+        self.assertEqual(heard, ["shot=first-snow_2"])
+        with self.assertRaisesRegex(mrrsim_world.WorldError, "letters, digits"):
+            mrrsim_world.World(port, "127.0.0.1").picture("../elsewhere")
+
     def test_a_simulator_that_does_not_answer_is_an_error(self):
         with self.assertRaisesRegex(mrrsim_world.WorldError, "did not answer"):
             mrrsim_world.World(9, "127.0.0.1", timeout=0.2).set(rain=1)
