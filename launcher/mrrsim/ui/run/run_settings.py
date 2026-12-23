@@ -10,10 +10,13 @@ from tkinter import ttk
 
 from ...core import hardware
 from ...designs import vehicle_design
+from ...runtime import environments
 from ...userscripts import projects, scripts
 from ..common import colors
 from ..simulator import embed
 from .commands import MAX_VEHICLES, PROVIDED_CHOICE, RESOLUTIONS
+
+OWN_WORLD = "The simulator's own world"
 
 
 class RunSettings(ttk.Frame):
@@ -56,13 +59,22 @@ class RunSettings(ttk.Frame):
         self.design_combo = ttk.Combobox(design_box, textvariable=self.design_var, values=[PROVIDED_CHOICE], state="readonly")
         self.design_combo.pack(anchor="w", fill="x", pady=(px(4), 0), ipady=px(3))
         self.design_combo.bind("<<ComboboxSelected>>", lambda _e: self._design_chosen())
+        world_box = ttk.Frame(options)
+        world_box.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(px(12), 0))
+        ttk.Label(world_box, text="World (other places to fly: see Environments in the README)").pack(anchor="w")
+        self.world_var = tk.StringVar(value=OWN_WORLD)
+        self.world_combo = ttk.Combobox(world_box, textvariable=self.world_var, values=[OWN_WORLD], state="readonly",
+                                        postcommand=self.refresh_world_choices)
+        self.world_combo.pack(anchor="w", fill="x", pady=(px(4), 0), ipady=px(3))
+        self.world_combo.bind("<<ComboboxSelected>>", lambda _e: self._world_chosen())
+        self.refresh_world_choices()
         args_box = ttk.Frame(options)
-        args_box.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(px(12), 0))
+        args_box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(px(12), 0))
         ttk.Label(args_box, text="Script arguments (optional, for example -s)").pack(anchor="w")
         self.script_args = tk.StringVar(value="")
         ttk.Entry(args_box, textvariable=self.script_args).pack(anchor="w", fill="x", pady=(px(4), 0), ipady=px(3))
         hardware_box = ttk.Frame(options)
-        hardware_box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(px(12), 0))
+        hardware_box.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(px(12), 0))
         self.hardware = tk.BooleanVar(value=False)
         ttk.Checkbutton(hardware_box, text="Fly with hardware: devices on your network fly the vehicles",
                         variable=self.hardware, command=self._hardware_changed).pack(anchor="w")
@@ -140,6 +152,25 @@ class RunSettings(ttk.Frame):
             return
         if count:
             self.vehicles.set(min(count, MAX_VEHICLES))
+
+    # ------------------------------------------------------------------------------------ worlds
+    def refresh_world_choices(self) -> None:
+        """The simulator's own world and every environment that can be started (`mrrsim env` lists the rest and
+        says what is wrong with them). Read again each time the list opens, so a folder added meanwhile shows."""
+        self._worlds = {OWN_WORLD: environments.DEFAULT}
+        for env in environments.available():
+            if not env.problems:
+                self._worlds[f"{env.name}: {env.title}" if env.title else env.name] = env.name
+        self.world_combo.configure(values=list(self._worlds))
+        chosen = environments.selected()
+        self.world_var.set(next((label for label, name in self._worlds.items() if name == chosen), OWN_WORLD))
+
+    def _world_chosen(self) -> None:
+        """The student picked a world here: every run from now on flies there, as `mrrsim env use` does."""
+        try:
+            environments.select(self._worlds.get(self.world_var.get(), environments.DEFAULT))
+        except (environments.EnvironmentError_, OSError):
+            self.refresh_world_choices()
 
     # ------------------------------------------------------------------------------------ vehicle designs
     def refresh_design_choices(self) -> None:
