@@ -356,6 +356,7 @@ def _apply_environment(
         print(f"note: environment {name!r}: {problem}")
     cfg.unreal.exe = env.exe
     cfg.unreal.args = [*env.args, *cfg.unreal.args]
+    cfg.scene.world_port = env.conditions_port
     print(f"environment {name}" + (f" ({env.title})" if env.title else "") + f": {env.exe}")
     if env.projectairsim_ref:
         image = _environment_image(cfg, env.projectairsim_ref)
@@ -673,6 +674,24 @@ def cmd_env(cfg: config.Config, args: argparse.Namespace) -> int:
         print(f"note: the selected environment {chosen!r} was not found; runs use the simulator's own world")
     print(f"\n* used by runs. Environments are looked for in {environments.folder()}")
     return 0
+
+
+def cmd_weather(cfg: config.Config, args: argparse.Namespace) -> int:
+    """`mrrsim weather rain=0.8 time=7 ...`: change the conditions of the world a run is flying in."""
+    name = args.env or environments.selected()
+    try:
+        if name == environments.DEFAULT:
+            raise environments.EnvironmentError_(
+                "the simulator's own world has no live conditions; choose an environment with mrrsim env use NAME"
+            )
+        env = environments.get(name)
+        if not env.conditions_port:
+            raise environments.EnvironmentError_(f"the environment {name!r} has no live conditions")
+        answer = environments.set_conditions(env.conditions_port, " ".join(args.conditions), cfg.unreal.host)
+    except environments.EnvironmentError_ as exc:
+        raise config.ConfigError(str(exc)) from None
+    print(answer)
+    return 0 if answer == "ok" else 1
 
 
 def cmd_doctor(cfg: config.Config, args: argparse.Namespace) -> int:
@@ -1178,6 +1197,17 @@ def build_parser() -> argparse.ArgumentParser:
     env.add_argument("action", nargs="?", choices=["list", "use", "add", "info"])
     env.add_argument("name", nargs="?", help="an environment's name (use, info) or its folder (add)")
     env.set_defaults(func=cmd_env)
+
+    weather = sub.add_parser(
+        "weather",
+        help="change the weather, season or time of day of a running environment",
+        description="Words like rain=0.8 time=18.5 day=295: time (hours), day (of the year), cloud, fog, rain, "
+        "snow, snowfall (0 to 1), wind (m/s), winddir (degrees from north). Scripts do the same with "
+        "mrrsim_world.World().set(rain=0.8).",
+    )
+    weather.add_argument("conditions", nargs="+", metavar="NAME=VALUE")
+    weather.add_argument("--env", metavar="NAME", help="the environment that is running (default: the chosen one)")
+    weather.set_defaults(func=cmd_weather)
 
     doctor_cmd = sub.add_parser(
         "doctor", help="check this machine and the project files"

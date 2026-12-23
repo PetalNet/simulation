@@ -45,6 +45,8 @@ class Environment:
     engine: str = ""
     # the Project AirSim commit the build was compiled from; the script image must hold the same client
     projectairsim_ref: str = ""
+    # the UDP port on this machine where the world takes live conditions (weather, season, time of day); 0: none
+    conditions_port: int = 0
     problems: tuple[str, ...] = field(default=(), compare=False)
 
 
@@ -100,6 +102,24 @@ def _name(root: Path) -> str:
     return root.parent.name if root.name == "flight" else root.name
 
 
+def _port(value: object) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and 1024 <= value <= 65535 else 0
+
+
+def set_conditions(port: int, words: str, host: str = "127.0.0.1", timeout: float = 2.0) -> str:
+    """Send conditions ("rain=0.8 time=7") to a running world. Returns its answer: "ok", or what it did not
+    understand. Raises EnvironmentError_ when nothing answers (no run in progress, or another world)."""
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as link:
+        link.settimeout(timeout)
+        try:
+            link.sendto(words.encode("utf-8"), (host, port))
+            return link.recv(1024).decode("utf-8", "replace")
+        except OSError as exc:
+            raise EnvironmentError_(f"the world did not answer on {host}:{port} ({exc}); is a run in progress?") from None
+
+
 def read(root: Path) -> Environment:
     """The environment in `root`. Raises EnvironmentError_ when the folder is not one or its file cannot be read;
     what is wrong but readable (a missing build, no home point) is listed in `problems`."""
@@ -130,7 +150,8 @@ def read(root: Path) -> Environment:
     return Environment(
         name=_name(root), folder=root, exe=exe, title=str(doc.get("title") or ""), args=tuple(args), home=home,
         spawn=_numbers(doc.get("spawn"), ("north_m", "east_m", "down_m")), engine=str(doc.get("engine") or ""),
-        projectairsim_ref=str(doc.get("projectairsim_ref") or ""), problems=tuple(problems),
+        projectairsim_ref=str(doc.get("projectairsim_ref") or ""), conditions_port=_port(doc.get("conditions_port")),
+        problems=tuple(problems),
     )
 
 

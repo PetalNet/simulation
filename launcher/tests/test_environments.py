@@ -27,7 +27,7 @@ def make(root: Path, folder_name: str = "meadow", **changes) -> Path:
         "flight_version": 1, "title": "A meadow", "exe": "Windows/Game.exe", "args": ["/Game/Maps/Site?game=X"],
         "home": {"latitude": 38.5, "longitude": -90.25, "altitude": 140.0},
         "spawn": {"north_m": 12.0, "east_m": -3.0, "down_m": -2.0},
-        "engine": "5.8", "projectairsim_ref": "0123456789abcdef0123",
+        "engine": "5.8", "projectairsim_ref": "0123456789abcdef0123", "conditions_port": 9100,
     }
     doc.update(changes)
     (folder / "flight.json").write_text(json.dumps(doc), encoding="utf-8")
@@ -90,6 +90,7 @@ def test_a_run_takes_the_program_home_spawn_and_image_from_the_environment(home,
     assert args.home == "38.50000000,-90.25000000,140.00000000,0"
     assert pose.position == (12.0, -3.0, -2.0)
     assert cfg.scene.image.endswith(":airsim-0123456789ab")
+    assert cfg.scene.world_port == 9100
     assert "mrrsim images build script --env meadow" in capsys.readouterr().out
 
 
@@ -135,3 +136,33 @@ def test_the_name_in_the_file_wins_over_the_folders(home):
     make(home / "data" / "environments", "some-folder", name="riverbank")
     assert [env.name for env in environments.available()] == ["riverbank"]
     assert environments.get("riverbank").exe.name == "Game.exe"
+
+
+def test_conditions_are_sent_to_the_world_and_its_answer_comes_back(home):
+    import socket
+    import threading
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as world:
+        world.bind(("127.0.0.1", 0))
+        heard = []
+
+        def answer():
+            words, sender = world.recvfrom(1024)
+            heard.append(words.decode())
+            world.sendto(b"ok", sender)
+
+        thread = threading.Thread(target=answer)
+        thread.start()
+        assert environments.set_conditions(world.getsockname()[1], "rain=0.8 time=7") == "ok"
+        thread.join()
+    assert heard == ["rain=0.8 time=7"]
+
+
+def test_a_world_that_is_not_running_says_so(home):
+    with pytest.raises(environments.EnvironmentError_, match="did not answer"):
+        environments.set_conditions(9, "rain=1", timeout=0.2)
+
+
+def test_a_port_that_is_not_a_plain_port_number_means_no_live_conditions(home):
+    make(home / "data" / "environments", conditions_port="9100")
+    assert environments.available()[0].conditions_port == 0

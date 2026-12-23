@@ -76,6 +76,34 @@ Good to know:
 - **Graphics card:** these worlds use Nanite and Lumen and need a DirectX 12 card; 8 GB of video memory is a
   sensible minimum.
 
+### Weather, seasons and time of day, while flying
+
+An envgen environment changes its conditions live. From a script:
+
+```python
+from mrrsim_world import World
+
+world = World()                       # World.available() is False in the simulator's own world
+world.set(time=18.5, cloud=0.7)       # early evening under broken cloud
+world.set(rain=0.8, wind=9, winddir=270)
+world.set(day=20, snow=0.6, snowfall=0.5)
+```
+
+From a terminal, during a run: `mrrsim.cmd weather rain=0.8 time=7`.
+[scripts/weather_tour.py](scripts/weather_tour.py) hovers through a day of weather.
+
+| Word | Meaning |
+|---|---|
+| `time` | solar time in hours, 0 to 24 |
+| `day` | day of the year, 1 to 365: trees leaf out, turn and go bare, and grass browns, with the date |
+| `cloud`, `fog` | 0 to 1 |
+| `rain` | 0 to 1: falling rain, wet surfaces, puddles |
+| `snow`, `snowfall` | snow lying, and snow in the air, 0 to 1 |
+| `wind`, `winddir` | metres per second, and degrees from north it blows from |
+
+The wind moves the trees and the grass; it does not push the vehicle (use Project AirSim's wind for that). The
+script image must be rebuilt once to have `mrrsim_world` (`mrrsim images build script`).
+
 `flight.json`, for anyone packaging a world by hand:
 
 ```json
@@ -86,13 +114,15 @@ Good to know:
   "args": ["/Game/Maps/Site?game=/Script/ProjectAirSim.ProjectAirSimGameMode"],
   "home": {"latitude": 0.0, "longitude": 0.0, "altitude": 0.0},
   "spawn": {"north_m": 0.0, "east_m": 0.0, "down_m": -2.0},
+  "conditions_port": 8998,
   "engine": "5.8",
   "projectairsim_ref": "full commit of github.com/iamaisim/ProjectAirSim the build was compiled from"
 }
 ```
 
 `exe` must stay inside the folder. `args` are passed to it; one that is not a switch (a map to open) goes first.
-`spawn` is in the simulator's NED frame, so a negative `down_m` is above the ground.
+`spawn` is in the simulator's NED frame, so a negative `down_m` is above the ground. `conditions_port` (optional)
+is a UDP port on this machine where the world takes words like `rain=0.8` and answers `ok`.
 
 ## Building the installer
 

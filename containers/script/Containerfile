@@ -65,6 +65,8 @@ WORKDIR /work
 COPY mrrsim_camera.py /opt/mrrsim/lib/mrrsim_camera.py
 # Starts one copy of a program per vehicle (`mrrsim run ... --per-vehicle`): python -m mrrsim_fleet SCRIPT ARGS.
 COPY mrrsim_fleet.py /opt/mrrsim/lib/mrrsim_fleet.py
+# Live weather, season and time of day in a world that has them (an envgen environment): from mrrsim_world import World.
+COPY mrrsim_world.py /opt/mrrsim/lib/mrrsim_world.py
 
 FROM base AS runtime
 LABEL org.opencontainers.image.title="mrrsim-script" mrrsim.variant="runtime"

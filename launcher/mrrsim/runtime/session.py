@@ -633,6 +633,8 @@ class Session:
                     for st in streams
                 ]
             )
+        if self.cfg.scene.world_port:  # mrrsim_world.World() changes the weather through it
+            env["SIM_WORLD_PORT"] = str(self.cfg.scene.world_port)
         for vp in self.vehicles:
             env[f"SIM_CONNECT_{vp.index}"] = vp.connect_string()
         if self.cfg.scripts.copy_env:  # one value per copy: mrrsim_fleet hands them out

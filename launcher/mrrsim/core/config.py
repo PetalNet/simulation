@@ -140,6 +140,8 @@ class SceneCfg:
     # set from the vehicle design by the launcher; not a setting (init=False: mrrsim.toml cannot give it)
     camera_streams: list = field(default_factory=list, init=False)
     freecam: bool = field(default=False, init=False)  # the scene has the free camera (set by the launcher)
+    # the port where the world takes live conditions, from the environment; 0: this world has none (not a setting)
+    world_port: int = field(default=0, init=False)
 
 
 @dataclass
