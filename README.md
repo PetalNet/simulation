@@ -76,6 +76,10 @@ Good to know:
 - **Graphics card:** these worlds use Nanite and Lumen and need a DirectX 12 card; 8 GB of video memory is a
   sensible minimum.
 
+Checked in an envgen map on one computer (Unreal 5.8, RTX 3080): one and two ArduPilot quadrotors take off, hover and land
+(`takeoff_land.py`, `takeoff_land_all.py`); further vehicles stand 5 m apart from the environment's start spot. Not yet
+checked there: camera and sensor streams, and frame rate with them on.
+
 ### Weather, seasons and time of day, while flying
 
 An envgen environment changes its conditions live. From a script:

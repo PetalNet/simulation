@@ -5,6 +5,7 @@ in that thread.
 """
 from __future__ import annotations
 
+import gc
 import threading
 import tkinter as tk
 from typing import Callable
@@ -65,6 +66,10 @@ class SimWindow:
         root.after(CHECK_MS, check)
         root.mainloop()
         del view, root, check  # Tk's objects are freed in this thread: Tcl aborts the process if another thread does
+        # They refer to each other (a widget and its callbacks), so dropping the names frees nothing until the
+        # collector runs, and left to itself it runs in the main thread, at exit: the run then ended with
+        # "Tcl_AsyncDelete: async handler deleted by the wrong thread" and exit code 3 after a clean flight.
+        gc.collect()
 
     def _closed_by_hand(self, root: tk.Tk) -> None:
         """The window goes away now, and Unreal with it, while `on_close` stops the run."""
